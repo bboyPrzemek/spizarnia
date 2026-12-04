@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMember(pid) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/pantries/$(pid)).data.memberIds;
+    }
+
+    // Profile użytkowników (potrzebne do dodawania po e-mailu)
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /pantries/{pid} {
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds;
+
+      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+
+      // Właściciel może zmieniać wszystko (np. dodawać członków).
+      // Zwykły członek może tylko opuścić spiżarnię (usunąć siebie z listy).
+      allow update: if signedIn() && (
+        resource.data.ownerId == request.auth.uid
+        || (
+          request.auth.uid in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members'])
+          && !(request.auth.uid in request.resource.data.memberIds)
+        )
+      );
+
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      // Każdy członek zarządza produktami i kategoriami.
+      match /products/{id} {
+        allow read, write: if isMember(pid);
+      }
+      match /categories/{id} {
+        allow read, write: if isMember(pid);
+      }
+    }
+  }
+}

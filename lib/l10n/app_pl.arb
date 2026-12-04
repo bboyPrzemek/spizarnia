@@ -1,0 +1,10 @@
+{
+  "@@locale": "pl",
+  "appTitle": "Spiżarnia",
+  "statusGreen": "Dużo",
+  "statusYellow": "Średnio",
+  "statusRed": "Kończy się",
+  "typeFood": "Spożywcze",
+  "typeHousehold": "Przemysłowe",
+  "searchHint": "Szukaj produktu…"
+}

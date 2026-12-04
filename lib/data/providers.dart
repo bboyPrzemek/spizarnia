@@ -1,0 +1,91 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../domain/models/category.dart';
+import '../domain/models/pantry.dart';
+import '../domain/models/product.dart';
+import 'remote/open_facts_client.dart';
+import 'repositories/auth_repository.dart';
+import 'repositories/category_repository.dart';
+import 'repositories/pantry_repository.dart';
+import 'repositories/product_repository.dart';
+import 'services/image_service.dart';
+
+// ---------- Firebase / logowanie ----------
+final firestoreProvider = Provider((ref) => FirebaseFirestore.instance);
+final firebaseAuthProvider = Provider((ref) => FirebaseAuth.instance);
+
+final authRepositoryProvider = Provider((ref) =>
+    AuthRepository(ref.watch(firebaseAuthProvider), ref.watch(firestoreProvider)));
+
+final authStateProvider = StreamProvider<User?>(
+    (ref) => ref.watch(authRepositoryProvider).authChanges());
+
+// ---------- spiżarnie ----------
+final pantryRepositoryProvider =
+    Provider((ref) => PantryRepository(ref.watch(firestoreProvider)));
+
+final myPantriesProvider = StreamProvider<List<Pantry>>((ref) {
+  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+  if (uid == null) return Stream.value(const <Pantry>[]);
+  return ref.watch(pantryRepositoryProvider).watchMine(uid);
+});
+
+class SelectedPantryId extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void select(String? id) => state = id;
+}
+
+final selectedPantryIdProvider =
+    NotifierProvider<SelectedPantryId, String?>(SelectedPantryId.new);
+
+/// Aktualnie wybrana spiżarnia (domyślnie pierwsza z listy).
+final currentPantryProvider = Provider<Pantry?>((ref) {
+  final list = ref.watch(myPantriesProvider).valueOrNull ?? const <Pantry>[];
+  if (list.isEmpty) return null;
+  final sel = ref.watch(selectedPantryIdProvider);
+  return list.firstWhere((p) => p.id == sel, orElse: () => list.first);
+});
+
+final currentPantryIdProvider =
+    Provider<String?>((ref) => ref.watch(currentPantryProvider)?.id);
+
+// ---------- produkty i kategorie wybranej spiżarni ----------
+final productRepositoryProvider = Provider((ref) => ProductRepository(
+    ref.watch(firestoreProvider), ref.watch(currentPantryIdProvider) ?? '_none'));
+
+final categoryRepositoryProvider = Provider((ref) => CategoryRepository(
+    ref.watch(firestoreProvider), ref.watch(currentPantryIdProvider) ?? '_none'));
+
+final productsStreamProvider = StreamProvider<List<Product>>((ref) {
+  if (ref.watch(currentPantryIdProvider) == null) {
+    return Stream.value(const <Product>[]);
+  }
+  return ref.watch(productRepositoryProvider).watchAll();
+});
+
+final categoriesProvider = StreamProvider<List<Category>>((ref) {
+  if (ref.watch(currentPantryIdProvider) == null) {
+    return Stream.value(const <Category>[]);
+  }
+  return ref.watch(categoryRepositoryProvider).watchAll();
+});
+
+/// Pojedynczy produkt (z kodami) do edycji. autoDispose = zawsze świeże dane.
+final productByIdProvider = FutureProvider.autoDispose.family<Product?, String>(
+    (ref, id) => ref.watch(productRepositoryProvider).getById(id));
+
+// ---------- reszta ----------
+final dioProvider = Provider<Dio>((ref) => Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 6),
+      receiveTimeout: const Duration(seconds: 6),
+      headers: {'User-Agent': 'Spizarnia/0.1 (Flutter; home inventory app)'},
+    )));
+
+final openFactsClientProvider =
+    Provider((ref) => OpenFactsClient(ref.watch(dioProvider)));
+
+final imageServiceProvider = Provider((ref) => ImageService());
