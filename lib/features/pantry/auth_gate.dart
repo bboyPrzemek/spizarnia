@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../auth/login_screen.dart';
+import '../auth/verify_email_screen.dart';
 import '../inventory/inventory_screen.dart';
 import 'create_pantry_screen.dart';
 
@@ -15,7 +16,17 @@ class AuthGate extends ConsumerWidget {
     return auth.when(
       loading: () => const _Splash(),
       error: (e, _) => _ErrorScreen(message: '$e'),
-      data: (user) => user == null ? const LoginScreen() : const _PantryGate(),
+      data: (user) {
+        if (user == null) return const LoginScreen();
+        if (!user.emailVerified) {
+          // W trakcie logowania/rejestracji zostajemy na ekranie logowania,
+          // bo niepotwierdzony użytkownik za chwilę zostanie wylogowany.
+          return ref.watch(authBusyProvider)
+              ? const LoginScreen()
+              : const VerifyEmailScreen();
+        }
+        return const _PantryGate();
+      },
     );
   }
 }

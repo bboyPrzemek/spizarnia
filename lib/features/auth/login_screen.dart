@@ -19,7 +19,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _register = false;
   bool _busy = false;
   bool _hidePassword = true;
+  bool _needsVerification = false;
   String? _error;
+  String? _info;
 
   @override
   void dispose() {
@@ -31,21 +33,71 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    final busyFlag = ref.read(authBusyProvider.notifier);
+    final auth = ref.read(authRepositoryProvider);
     setState(() {
       _busy = true;
       _error = null;
+      _info = null;
+      _needsVerification = false;
     });
-    final auth = ref.read(authRepositoryProvider);
+    busyFlag.set(true);
     try {
       if (_register) {
         await auth.register(_name.text, _email.text, _password.text);
+        if (mounted) {
+          setState(() {
+            _register = false;
+            _password.clear();
+            _info =
+                'Konto utworzone. Wysłaliśmy link potwierdzający na adres ${_email.text.trim()}. '
+                'Kliknij go (sprawdź też folder Spam), a potem zaloguj się.';
+          });
+        }
       } else {
         await auth.signIn(_email.text, _password.text);
+        // Po zalogowaniu ekran zmieni się automatycznie (AuthGate).
       }
-      // Po zalogowaniu ekran zmieni się automatycznie (AuthGate).
+    } on EmailNotVerifiedException catch (e) {
+      if (mounted) {
+        setState(() {
+          _needsVerification = true;
+          _error =
+              'Adres ${e.email} nie został jeszcze potwierdzony. Kliknij link z e-maila, który wysłaliśmy po rejestracji.';
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = authErrorMessage(e));
     } finally {
+      busyFlag.set(false);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resendVerification() async {
+    if (!_formKey.currentState!.validate()) return;
+    final busyFlag = ref.read(authBusyProvider.notifier);
+    final auth = ref.read(authRepositoryProvider);
+    setState(() {
+      _busy = true;
+      _error = null;
+      _info = null;
+    });
+    busyFlag.set(true);
+    try {
+      final sent = await auth.resendVerification(_email.text, _password.text);
+      if (sent && mounted) {
+        setState(() {
+          _needsVerification = false;
+          _info =
+              'Wysłaliśmy nowy link na adres ${_email.text.trim()}. Sprawdź skrzynkę i folder Spam.';
+        });
+      }
+      // sent == false: adres już potwierdzony, użytkownik jest zalogowany.
+    } catch (e) {
+      if (mounted) setState(() => _error = authErrorMessage(e));
+    } finally {
+      busyFlag.set(false);
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -53,7 +105,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _resetPassword() async {
     final email = _email.text.trim();
     if (!email.contains('@')) {
-      setState(() => _error = 'Wpisz adres e-mail, na który wysłać link do zmiany hasła.');
+      setState(() => _error =
+          'Wpisz adres e-mail, na który wysłać link do zmiany hasła.');
       return;
     }
     try {
@@ -96,6 +149,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: 24),
+                    if (_info != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(_info!,
+                            style: TextStyle(
+                                color: theme.colorScheme.onPrimaryContainer)),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     if (_register) ...[
                       TextFormField(
                         controller: _name,
@@ -155,6 +221,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2))
                           : Text(_register ? 'Załóż konto' : 'Zaloguj się'),
                     ),
+                    if (_needsVerification) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _resendVerification,
+                        icon: const Icon(Icons.mark_email_unread_outlined),
+                        label: const Text('Wyślij link potwierdzający ponownie'),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     TextButton(
                       onPressed: _busy
@@ -162,6 +236,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           : () => setState(() {
                                 _register = !_register;
                                 _error = null;
+                                _info = null;
+                                _needsVerification = false;
                               }),
                       child: Text(_register
                           ? 'Mam już konto — zaloguj się'

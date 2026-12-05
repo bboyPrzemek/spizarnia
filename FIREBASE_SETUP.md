@@ -49,8 +49,17 @@ WAŻNE: najpierw wgraj `lib/` z paczki, DOPIERO POTEM uruchom `flutterfire confi
 
 ## Uwagi
 - Dotychczasowe dane z lokalnej bazy (sqflite) nie są przenoszone. Nowa spiżarnia startuje
-  z kategoriami domyślnymi. Przykładowe produkty: przycisk na pustej liście.
+  z kategoriami domyślnymi. 
 - Zdjęcia robione aparatem są zmniejszane i zapisywane w dokumencie produktu,
   dzięki czemu widzą je wszyscy członkowie (Firebase Storage nie jest potrzebny).
 - Bez internetu aplikacja działa na pamięci podręcznej Firestore na telefonie,
   a zmiany wyślą się po odzyskaniu połączenia.
+
+## Potwierdzanie adresu e-mail
+- Po rejestracji aplikacja wysyła link potwierdzający i wylogowuje użytkownika.
+  Zalogować się można dopiero po kliknięciu linku.
+- Reguły Firestore (`firestore.rules`) wymagają potwierdzonego adresu, więc nawet
+  obejście aplikacji nie da dostępu do danych. PO ZMIANIE wklej reguły ponownie
+  (Firestore → Rules → Publish).
+- Wygląd wiadomości zmienisz w konsoli: Authentication → Templates → Email address verification.
+- Konta założone przed tą zmianą też muszą potwierdzić adres (zobaczą ekran z prośbą o potwierdzenie).

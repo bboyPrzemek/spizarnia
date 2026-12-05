@@ -24,6 +24,15 @@ final authRepositoryProvider = Provider((ref) =>
 final authStateProvider = StreamProvider<User?>(
     (ref) => ref.watch(authRepositoryProvider).authChanges());
 
+/// True w trakcie logowania/rejestracji, żeby bramka nie przełączała ekranów w połowie.
+class AuthBusy extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void set(bool value) => state = value;
+}
+
+final authBusyProvider = NotifierProvider<AuthBusy, bool>(AuthBusy.new);
+
 // ---------- spiżarnie ----------
 final pantryRepositoryProvider =
     Provider((ref) => PantryRepository(ref.watch(firestoreProvider)));
