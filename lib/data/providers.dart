@@ -7,6 +7,7 @@ import '../domain/models/category.dart';
 import '../domain/models/pantry.dart';
 import '../domain/models/product.dart';
 import 'remote/open_facts_client.dart';
+import 'retry_stream.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/category_repository.dart';
 import 'repositories/pantry_repository.dart';
@@ -30,7 +31,8 @@ final pantryRepositoryProvider =
 final myPantriesProvider = StreamProvider<List<Pantry>>((ref) {
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
   if (uid == null) return Stream.value(const <Pantry>[]);
-  return ref.watch(pantryRepositoryProvider).watchMine(uid);
+  final repo = ref.watch(pantryRepositoryProvider);
+  return retryingStream(() => repo.watchMine(uid));
 });
 
 class SelectedPantryId extends Notifier<String?> {
@@ -41,6 +43,31 @@ class SelectedPantryId extends Notifier<String?> {
 
 final selectedPantryIdProvider =
     NotifierProvider<SelectedPantryId, String?>(SelectedPantryId.new);
+
+/// Tworzenie spiżarni. `state == true` w trakcie zapisu. Dopóki trwa, bramka
+/// nie otwiera listy produktów, żeby nie czytać danych, których serwer jeszcze nie ma.
+class PantryCreation extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  Future<String> create(String name) async {
+    final user = ref.read(authStateProvider).valueOrNull;
+    if (user == null) throw StateError('Brak zalogowanego użytkownika');
+    state = true;
+    try {
+      final id = await ref
+          .read(pantryRepositoryProvider)
+          .create(name: name, user: user);
+      ref.read(selectedPantryIdProvider.notifier).select(id);
+      return id;
+    } finally {
+      state = false;
+    }
+  }
+}
+
+final pantryCreationProvider =
+    NotifierProvider<PantryCreation, bool>(PantryCreation.new);
 
 /// Aktualnie wybrana spiżarnia (domyślnie pierwsza z listy).
 final currentPantryProvider = Provider<Pantry?>((ref) {
@@ -64,14 +91,16 @@ final productsStreamProvider = StreamProvider<List<Product>>((ref) {
   if (ref.watch(currentPantryIdProvider) == null) {
     return Stream.value(const <Product>[]);
   }
-  return ref.watch(productRepositoryProvider).watchAll();
+  final repo = ref.watch(productRepositoryProvider);
+  return retryingStream(() => repo.watchAll());
 });
 
 final categoriesProvider = StreamProvider<List<Category>>((ref) {
   if (ref.watch(currentPantryIdProvider) == null) {
     return Stream.value(const <Category>[]);
   }
-  return ref.watch(categoryRepositoryProvider).watchAll();
+  final repo = ref.watch(categoryRepositoryProvider);
+  return retryingStream(() => repo.watchAll());
 });
 
 /// Pojedynczy produkt (z kodami) do edycji. autoDispose = zawsze świeże dane.

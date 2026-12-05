@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -27,11 +29,23 @@ class PantryRepository {
     });
   }
 
+  /// Czeka na potwierdzenie zapisu przez serwer. Jest to potrzebne, zanim ktokolwiek
+  /// zacznie czytać podkolekcje nowej spiżarni: reguły sprawdzają jej istnienie
+  /// na serwerze, więc odczyt przed zapisem kończy się błędem permission-denied.
+  Future<void> _acked(Future<void> write) async {
+    try {
+      await write.timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw Exception(
+          'Brak połączenia z serwerem. Spróbuj ponownie, gdy będziesz online.');
+    }
+  }
+
   Future<String> create({required String name, required User user}) async {
     final ref = _col.doc();
     final email = (user.email ?? '').toLowerCase();
 
-    await commitWrite(ref.set({
+    await _acked(ref.set({
       'name': name.trim(),
       'ownerId': user.uid,
       'memberIds': [user.uid],
@@ -64,7 +78,7 @@ class PantryRepository {
       batch.set(ref.collection('categories').doc(),
           {'name': n, 'type': 'household', 'parentId': null, 'sortOrder': i++});
     }
-    await commitWrite(batch.commit());
+    await _acked(batch.commit());
     return ref.id;
   }
 

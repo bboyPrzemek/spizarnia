@@ -75,7 +75,25 @@ class InventoryScreen extends ConsumerWidget {
           Expanded(
             child: products.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Błąd: $e')),
+              error: (e, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Błąd: $e', textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: () {
+                          ref.invalidate(productsStreamProvider);
+                          ref.invalidate(categoriesProvider);
+                        },
+                        child: const Text('Spróbuj ponownie'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               data: (list) {
                 if (list.isEmpty) {
                   final noProducts =
@@ -174,16 +192,9 @@ class _EmptyState extends ConsumerWidget {
             if (noProducts) ...[
               const SizedBox(height: 8),
               Text(
-                'Dodaj pierwszy produkt przyciskiem poniżej albo zeskanuj kod kreskowy. '
-                'Możesz też wczytać przykładowe dane, żeby zobaczyć, jak działa lista.',
+                'Dodaj pierwszy produkt przyciskiem poniżej albo zeskanuj kod kreskowy.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 16),
-              FilledButton.tonal(
-                onPressed: () =>
-                    ref.read(productRepositoryProvider).seedDemoData(),
-                child: const Text('Wczytaj przykładowe dane'),
               ),
             ],
           ],

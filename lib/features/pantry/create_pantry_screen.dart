@@ -30,17 +30,12 @@ class _CreatePantryScreenState extends ConsumerState<CreatePantryScreen> {
       setState(() => _error = 'Podaj nazwę spiżarni');
       return;
     }
-    final user = ref.read(authStateProvider).valueOrNull;
-    if (user == null) return;
-
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final id =
-          await ref.read(pantryRepositoryProvider).create(name: name, user: user);
-      ref.read(selectedPantryIdProvider.notifier).select(id);
+      await ref.read(pantryCreationProvider.notifier).create(name);
       if (!widget.isFirst && mounted) context.pop();
     } catch (e) {
       if (mounted) setState(() => _error = 'Nie udało się utworzyć spiżarni: $e');

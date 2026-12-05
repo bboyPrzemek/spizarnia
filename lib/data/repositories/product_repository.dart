@@ -106,49 +106,6 @@ class ProductRepository {
 
   Future<void> delete(String id) => commitWrite(_col.doc(id).delete());
 
-  /// Przykładowe dane do szybkiego przetestowania listy.
-  Future<void> seedDemoData() async {
-    final cats = await _pantry.collection('categories').get();
-    final byName = {
-      for (final c in cats.docs) (c.data()['name'] as String? ?? ''): c.id
-    };
-    final now = DateTime.now();
-
-    final demo = <(String, String, ProductType, double, double, QuantityUnit, int?)>[
-      ('Mleko 2%', 'Nabiał', ProductType.food, 5.0, 6.0, QuantityUnit.l, 5),
-      ('Masło', 'Nabiał', ProductType.food, 1.0, 4.0, QuantityUnit.pcs, 2),
-      ('Jogurt naturalny', 'Nabiał', ProductType.food, 3.0, 8.0, QuantityUnit.pcs, -1),
-      ('Mąka pszenna', 'Sypkie i makarony', ProductType.food, 0.4, 2.0, QuantityUnit.kg, null),
-      ('Makaron spaghetti', 'Sypkie i makarony', ProductType.food, 2.0, 5.0, QuantityUnit.pack, null),
-      ('Ryż', 'Sypkie i makarony', ProductType.food, 900.0, 1000.0, QuantityUnit.g, null),
-      ('Płyn do naczyń', 'Środki czystości', ProductType.household, 300.0, 750.0, QuantityUnit.ml, null),
-      ('Proszek do prania', 'Chemia gospodarcza', ProductType.household, 200.0, 3000.0, QuantityUnit.g, null),
-      ('Papier toaletowy', 'Papier i artykuły papiernicze', ProductType.household, 12.0, 16.0, QuantityUnit.roll, null),
-      ('Szampon', 'Kosmetyki i higiena', ProductType.household, 150.0, 400.0, QuantityUnit.ml, null),
-    ];
-
-    final batch = _fs.batch();
-    for (final d in demo) {
-      final catId = byName[d.$2];
-      if (catId == null) continue;
-      final days = d.$7;
-      batch.set(_col.doc(), {
-        'name': d.$1,
-        'type': d.$3.name,
-        'categoryId': catId,
-        'quantity': d.$4,
-        'maxQuantity': d.$5,
-        'unit': d.$6.name,
-        'expiryDate':
-            days == null ? null : Timestamp.fromDate(now.add(Duration(days: days))),
-        'barcodes': <String>[],
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    }
-    await commitWrite(batch.commit());
-  }
-
   Product _fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data() ?? const <String, dynamic>{};
     final exp = m['expiryDate'];

@@ -26,12 +26,15 @@ class _PantryGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pantries = ref.watch(myPantriesProvider);
+    final creating = ref.watch(pantryCreationProvider);
     return pantries.when(
       loading: () => const _Splash(),
       error: (e, _) => _ErrorScreen(
-          message:
-              'Nie udało się wczytać spiżarni.\n$e\n\nSprawdź reguły Firestore (plik firestore.rules).'),
-      data: (list) => list.isEmpty
+        message:
+            'Nie udało się wczytać spiżarni.\n$e\n\nSprawdź reguły Firestore (plik firestore.rules).',
+        onRetry: () => ref.invalidate(myPantriesProvider),
+      ),
+      data: (list) => (list.isEmpty || creating)
           ? const CreatePantryScreen(isFirst: true)
           : const InventoryScreen(),
     );
@@ -46,8 +49,9 @@ class _Splash extends StatelessWidget {
 }
 
 class _ErrorScreen extends ConsumerWidget {
-  const _ErrorScreen({required this.message});
+  const _ErrorScreen({required this.message, this.onRetry});
   final String message;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,6 +64,11 @@ class _ErrorScreen extends ConsumerWidget {
             children: [
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 16),
+              if (onRetry != null) ...[
+                FilledButton(
+                    onPressed: onRetry, child: const Text('Spróbuj ponownie')),
+                const SizedBox(height: 8),
+              ],
               OutlinedButton(
                 onPressed: () => ref.read(authRepositoryProvider).signOut(),
                 child: const Text('Wyloguj'),
